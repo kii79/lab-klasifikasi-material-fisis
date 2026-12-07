@@ -1,13 +1,5 @@
-@'
-streamlit
-numpy
-pandas
-plotly
-pillow
-scikit-learn
-openpyxl
-'@ | Out-File -FilePath "requirements.txt" -Encoding ascii
-
+[System.IO.File]::WriteAllText("C:\LaboratoriumMaterial\requirements.txt", "streamlit`nnumpy`npandas`nplotly`npillow`nscikit-learn`nopenpyxl`n")
+cd "C:\LaboratoriumMaterial"
 git add requirements.txt
-git commit -m "Perbaiki requirements.txt untuk Streamlit Cloud"
+git commit -m "Bersihkan requirements.txt tanpa BOM"
 git push
