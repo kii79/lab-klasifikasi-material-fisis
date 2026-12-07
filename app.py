@@ -673,7 +673,7 @@ TUTORIAL_STEPS = [
             <div class="demo-topbar">
                 <div class="demo-dots"><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span></div>
                 <div class="demo-url">PERAGA LAYAR I • MENU BERANDA</div>
-</div>
+            </div>
             <div class="demo-canvas">
                 <div class="sim-cursor" style="animation: demoPointer1 3.4s infinite ease-in-out;">
                     <div class="sim-cursor-ring"></div><div class="sim-cursor-arrow"></div>
@@ -716,7 +716,7 @@ TUTORIAL_STEPS = [
             </div>
             <div class="demo-canvas">
                 <div class="sim-row">
-                    <div class="sim-input-box">Cari: <span class="sim-typing-text">Aluminium</span></div>
+                    <div class="sim-input-box">Cari: <span class="sim-typing-text">Aluminium</span></div>
                     <span class="sim-pill-flash" style="animation-delay:1.4s;">Unduh Excel (.xlsx)</span>
                 </div>
                 <div class="sim-card-panel" style="font-size:0.75rem;">
@@ -844,7 +844,7 @@ TUTORIAL_STEPS = [
         "aksi_tombol": "Klik [Panduan & About Us] ❯ Buka Tab Metodologi, Evaluasi Model, Foto & ATH-Bot",
         "instruksi": [
             "1. Klik tombol paling kanan <b>Panduan & About Us</b> pada bilah navigasi.",
-            "2. Buka tab <b>1. Gambaran Proyek, Data & Teori</b> dan <b>2. Konfigurasi, Pelatihan & Evaluasi Model</b> untuk meninjau akurasi model serta Confusion Matrix.",
+            "2. Buka tab <b>1. Gambaran Proyek, Flowchart & Teori</b> dan <b>2. Konfigurasi, Pelatihan & Evaluasi Model</b> untuk meninjau flowchart sistem, akurasi model, serta Confusion Matrix.",
             "3. Buka tab <b>3. Dokumentasi Foto & Screenshot</b> untuk melihat bukti pengembangan, atau uji wawasan pada tab <b>Kuis</b> & <b>Tanya ATH-Bot</b>."
         ],
         "panggung_html": """
@@ -855,7 +855,7 @@ TUTORIAL_STEPS = [
             </div>
             <div class="demo-canvas">
                 <div class="sim-row">
-                    <span class="sim-pill-btn">1. Teori & Data</span>
+                    <span class="sim-pill-btn">1. Flowchart & Teori</span>
                     <span class="sim-pill-flash">2. Evaluasi Model</span>
                     <span class="sim-pill-btn">3. Galeri Foto</span>
                 </div>
@@ -1116,6 +1116,19 @@ def generate_200_materials() -> pd.DataFrame:
         })
 
     return pd.DataFrame(rows)
+
+
+def tampilkan_gambar_aman(path_img: str, caption_text: str) -> bool:
+    """Membaca dan menampilkan gambar secara aman tanpa menghentikan aplikasi jika file korup."""
+    try:
+        if not os.path.exists(path_img) or os.path.getsize(path_img) == 0:
+            return False
+        with Image.open(path_img) as img_obj:
+            img_copy = img_obj.convert("RGB")
+        st.image(img_copy, caption=caption_text, width="stretch")
+        return True
+    except Exception:
+        return False
 
 
 if "df_mat" not in st.session_state:
@@ -1384,7 +1397,7 @@ if menu == "Beranda":
                 1. Klik tombol <b>Tutorial Interaktif</b> di bilah atas kapan saja untuk meninjau peragaan layar tahap I – VI.<br>
                 2. Buka menu <b>Data Material</b> untuk melihat 200 sampel bawaan atau mengunggah file CSV/Excel Anda.<br>
                 3. Gunakan menu <b>Klasifikasi</b> untuk menguji preset laboratorium, slider sifat fisis, dan melihat faktor penentu AI.<br>
-                4. Buka menu <b>Panduan & About Us</b> untuk melihat dokumentasi metodologi lengkap, evaluasi performa model, dan galeri foto screenshot.
+                4. Buka menu <b>Panduan & About Us</b> untuk melihat dokumentasi flowchart sistem, metodologi, evaluasi model, dan galeri foto screenshot.
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -1658,41 +1671,44 @@ elif menu == "Visual & Kamera":
         berkas_img = st.camera_input("Arahkan sampel material ke kamera") if st.session_state.sumber_kamera.startswith("Kamera") else st.file_uploader("Pilih file gambar (.jpg / .png)", type=["jpg", "jpeg", "png"])
 
         if berkas_img is not None:
-            img = Image.open(berkas_img).convert("RGB")
-            arr = np.array(img, dtype=np.float32) / 255.0
-            r_mean, g_mean, b_mean = arr[:, :, 0].mean(), arr[:, :, 1].mean(), arr[:, :, 2].mean()
-            brightness = (r_mean + g_mean + b_mean) / 3.0
-            specular = float(np.clip(arr.std() * 2.2, 0.0, 1.0))
+            try:
+                img = Image.open(berkas_img).convert("RGB")
+                arr = np.array(img, dtype=np.float32) / 255.0
+                r_mean, g_mean, b_mean = arr[:, :, 0].mean(), arr[:, :, 1].mean(), arr[:, :, 2].mean()
+                brightness = (r_mean + g_mean + b_mean) / 3.0
+                specular = float(np.clip(arr.std() * 2.2, 0.0, 1.0))
 
-            c_img, c_res = st.columns([1, 1.2])
-            with c_img:
-                st.image(img, caption="Citra Bukti Sampel Uji", width="stretch")
-            with c_res:
-                m1, m2 = st.columns(2)
-                m1.metric("Kecerahan Permukaan", f"{brightness*100:.1f}%")
-                m2.metric("Indeks Kilap Pantulan", f"{specular:.2f}")
+                c_img, c_res = st.columns([1, 1.2])
+                with c_img:
+                    st.image(img, caption="Citra Bukti Sampel Uji", width="stretch")
+                with c_res:
+                    m1, m2 = st.columns(2)
+                    m1.metric("Kecerahan Permukaan", f"{brightness*100:.1f}%")
+                    m2.metric("Indeks Kilap Pantulan", f"{specular:.2f}")
 
-                if specular > 0.55 and brightness > 0.45:
-                    est_gol = "Logam atau Material Magnetik"
-                    ket = "Pantulan cahaya tinggi khas permukaan berikatan logam."
-                elif brightness > 0.72 and specular <= 0.55:
-                    est_gol = "Keramik Putih, Kaca, atau Polimer Terang"
-                    ket = "Permukaan cerah dengan hamburan cahaya merata."
-                else:
-                    est_gol = "Polimer Gelap, Komposit Karbon, atau Elastomer"
-                    ket = "Penyerapan cahaya dominan dengan pantulan difus rendah."
+                    if specular > 0.55 and brightness > 0.45:
+                        est_gol = "Logam atau Material Magnetik"
+                        ket = "Pantulan cahaya tinggi khas permukaan berikatan logam."
+                    elif brightness > 0.72 and specular <= 0.55:
+                        est_gol = "Keramik Putih, Kaca, atau Polimer Terang"
+                        ket = "Permukaan cerah dengan hamburan cahaya merata."
+                    else:
+                        est_gol = "Polimer Gelap, Komposit Karbon, atau Elastomer"
+                        ket = "Penyerapan cahaya dominan dengan pantulan difus rendah."
 
-                st.success(f"**Estimasi Golongan Visual:** {est_gol}")
-                st.write(ket)
+                    st.success(f"**Estimasi Golongan Visual:** {est_gol}")
+                    st.write(ket)
 
-                rgb_df = pd.DataFrame({
-                    "Kanal Warna": ["Merah (R)", "Hijau (G)", "Cokelat/Sepia (B)"],
-                    "Intensitas (%)": [round(r_mean * 100, 1), round(g_mean * 100, 1), round(b_mean * 100, 1)]
-                })
-                fig_rgb = px.bar(rgb_df, x="Kanal Warna", y="Intensitas (%)", color="Kanal Warna",
-                                 color_discrete_sequence=["#7C2D12", "#5C4632", "#B68F54"])
-                fig_rgb.update_layout(height=230, showlegend=False, plot_bgcolor="#FFFFFF", paper_bgcolor="#FAF5EC", font=dict(family="Lora", color="#2B2118"))
-                st.plotly_chart(fig_rgb, width="stretch")
+                    rgb_df = pd.DataFrame({
+                        "Kanal Warna": ["Merah (R)", "Hijau (G)", "Cokelat/Sepia (B)"],
+                        "Intensitas (%)": [round(r_mean * 100, 1), round(g_mean * 100, 1), round(b_mean * 100, 1)]
+                    })
+                    fig_rgb = px.bar(rgb_df, x="Kanal Warna", y="Intensitas (%)", color="Kanal Warna",
+                                     color_discrete_sequence=["#7C2D12", "#5C4632", "#B68F54"])
+                    fig_rgb.update_layout(height=230, showlegend=False, plot_bgcolor="#FFFFFF", paper_bgcolor="#FAF5EC", font=dict(family="Lora", color="#2B2118"))
+                    st.plotly_chart(fig_rgb, width="stretch")
+            except Exception:
+                st.error("File gambar yang diunggah tidak dapat dibaca atau rusak. Silakan pilih file gambar `.jpg` / `.png` lainnya.")
 
     with tab_map:
         kolom_num = ["Densitas (g/cm³)", "Konduktivitas Termal (W/m·K)", "Modulus Young (GPa)", "Titik Leleh (°C)", "Kekerasan (HV)"]
@@ -1991,13 +2007,13 @@ elif menu == "Panduan & About Us":
     st.markdown("""
     <div class="section-box">
         <div class="section-box-title">Tutorial Pemakaian, Dokumentasi Ilmiah Proyek, Evaluasi Model, Galeri Screenshot & Kelompok</div>
-        <div class="section-box-sub">Panduan langkah demi langkah, gambaran proyek, pengolahan data, landasan teori, konfigurasi & evaluasi model, dokumentasi foto, serta profil kelompok Fisika B.</div>
+        <div class="section-box-sub">Panduan langkah demi langkah, gambaran proyek, flowchart sistem, pengolahan data, landasan teori, konfigurasi & evaluasi model, dokumentasi foto, serta profil kelompok Fisika B.</div>
     </div>
     """, unsafe_allow_html=True)
 
     tab_tutorial, tab_metode, tab_eval, tab_foto, tab_about, tab_kamus, tab_kuis, tab_ai = st.tabs([
         "Tutorial Interaktif (Tahap I – VI)",
-        "1. Gambaran Proyek, Data & Teori",
+        "1. Gambaran Proyek, Flowchart & Teori",
         "2. Konfigurasi, Pelatihan & Evaluasi Model",
         "3. Dokumentasi Foto & Screenshot",
         "4. Identitas Kelompok & Lisensi",
@@ -2041,6 +2057,37 @@ elif menu == "Panduan & About Us":
             </div>
         </div>
         """, unsafe_allow_html=True)
+
+        st.markdown("""
+        <div class="blue-card">
+            <div class="cat-title">Diagram Alir Lengkap Sistem (Flowchart Klasifikasi & Simulasi)</div>
+            <div class="cat-body">
+                Alur kerja sistem mulai dari penginisialisasian 200 spesimen referensi dan impor dataset mandiri, pembagian data latih-uji (80:20),
+                pelatihan algoritma <b>Random Forest</b> & <b>KNN</b>, hingga cabang modul interaktif (<i>Beranda & 3D, Eksplorasi Data, Prediksi AI, Pemindaian Optik Kamera, dan 4 Simulasi Hukum Fisika</i>).
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        kandidat_fc = [
+            "flowchart_sistem.jpg",
+            "flowchart_sistem.png",
+            os.path.join("dokumentasi", "flowchart_sistem.jpg"),
+            os.path.join("dokumentasi", "flowchart_sistem.png"),
+        ]
+        fc_path = next((p for p in kandidat_fc if os.path.exists(p) and os.path.getsize(p) > 0), None)
+        if fc_path:
+            if tampilkan_gambar_aman(fc_path, "Diagram Alir Lengkap Sistem Laboratorium Klasifikasi Material Berdasarkan Sifat Fisis"):
+                with open(fc_path, "rb") as f_fc:
+                    st.download_button(
+                        "Unduh Gambar Flowchart Sistem",
+                        data=f_fc.read(),
+                        file_name=os.path.basename(fc_path),
+                        mime="image/jpeg" if fc_path.lower().endswith((".jpg", ".jpeg")) else "image/png"
+                    )
+            else:
+                st.warning(f"File `{os.path.basename(fc_path)}` terdeteksi rusak/tidak valid. Silakan unggah ulang gambar flowchart yang valid di GitHub.")
+        else:
+            st.info("File gambar `flowchart_sistem.jpg` belum ditemukan di folder utama repositori.")
 
         st.markdown("""
         <div class="blue-card">
@@ -2187,28 +2234,46 @@ elif menu == "Panduan & About Us":
         for folder_scan in [".", "dokumentasi"]:
             if os.path.exists(folder_scan):
                 for fn in sorted(os.listdir(folder_scan)):
-                    if fn.lower().endswith((".png", ".jpg", ".jpeg")):
+                    if fn.lower().endswith((".png", ".jpg", ".jpeg")) and not fn.lower().startswith("flowchart_sistem"):
                         full_path = fn if folder_scan == "." else os.path.join(folder_scan, fn)
                         if os.path.basename(full_path) not in [os.path.basename(x) for x in kandidat_gambar]:
                             kandidat_gambar.append(full_path)
 
-        if kandidat_gambar:
-            for idx_g, img_path in enumerate(kandidat_gambar):
-                st.markdown(f"**Dokumentasi #{idx_g + 1}: `{os.path.basename(img_path)}`**")
-                st.image(Image.open(img_path), caption=f"Dokumentasi Pengembangan Aplikasi — {os.path.basename(img_path)}", width="stretch")
+        jumlah_tampil = 0
+        for img_path in kandidat_gambar:
+            try:
+                if not os.path.exists(img_path) or os.path.getsize(img_path) == 0:
+                    continue
+                with Image.open(img_path) as img_doc:
+                    img_ready = img_doc.convert("RGB")
+                jumlah_tampil += 1
+                st.markdown(f"**Dokumentasi #{jumlah_tampil}: `{os.path.basename(img_path)}`**")
+                st.image(img_ready, caption=f"Dokumentasi Pengembangan Aplikasi — {os.path.basename(img_path)}", width="stretch")
                 st.markdown("<hr style='border: 1px dashed #B68F54; margin: 0.9rem 0;'>", unsafe_allow_html=True)
-        else:
-            st.warning("File `Screenshot 2026-12-03 115857.jpg` belum ditemukan di folder utama repositori. Silakan unggah melalui formulir di bawah atau sertakan di GitHub.")
+            except Exception:
+                continue
+
+        if jumlah_tampil == 0:
+            st.warning("Belum ada file foto/screenshot valid yang dapat ditampilkan. Pastikan file `Screenshot 2026-12-03 115857.jpg` di GitHub tidak rusak (bukan 0 KB) atau unggah melalui formulir di bawah.")
 
         with st.form("form_upload_ss"):
             up_files = st.file_uploader("Unggah foto / screenshot dokumentasi tambahan (.jpg / .jpeg / .png):", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
             if st.form_submit_button("Simpan ke Galeri Dokumentasi", type="primary"):
                 if up_files:
+                    saved_cnt = 0
                     for f_up in up_files:
-                        with open(os.path.join("dokumentasi", f_up.name), "wb") as out_f:
-                            out_f.write(f_up.getvalue())
-                    st.success(f"Berhasil menyimpan {len(up_files)} foto dokumentasi!")
-                    st.rerun()
+                        try:
+                            raw_bytes = f_up.getvalue()
+                            with Image.open(io.BytesIO(raw_bytes)) as test_img:
+                                test_img.verify()
+                            with open(os.path.join("dokumentasi", f_up.name), "wb") as out_f:
+                                out_f.write(raw_bytes)
+                            saved_cnt += 1
+                        except Exception:
+                            st.error(f"File `{f_up.name}` bukan gambar valid dan dilewati.")
+                    if saved_cnt > 0:
+                        st.success(f"Berhasil menyimpan {saved_cnt} foto dokumentasi!")
+                        st.rerun()
 
     with tab_about:
         st.markdown("### Identitas Lengkap Anggota Kelompok — Kelas Fisika B")
