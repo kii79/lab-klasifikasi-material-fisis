@@ -1,0 +1,1540 @@
+import datetime
+import io
+import os
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+from PIL import Image
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsClassifier
+
+# ==============================================================================
+# 1. KONFIGURASI HALAMAN & GAYA VISUAL (DARK ACADEMIA + ANIMASI DEMO LAYAR)
+# ==============================================================================
+st.set_page_config(
+    page_title="Laboratorium Klasifikasi Material Berdasarkan Sifat Fisis",
+    page_icon="📜",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
+
+st.markdown("""
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Lora:ital,wght@0,500;0,600;0,700;1,500&display=swap');
+
+    :root {
+        --primary-color: #7C2D12 !important;
+        --background-color: #1F1A17 !important;
+        --secondary-background-color: #F4ECE1 !important;
+        --text-color: #2B2118 !important;
+    }
+
+    header[data-testid="stHeader"], footer {
+        display: none !important;
+    }
+
+    @keyframes fadeSlideUp {
+        0% { opacity: 0; transform: translateY(18px); }
+        100% { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Transisi Pergantian Berkas Kiri <-> Kanan */
+    @keyframes slideFromRight {
+        0% { opacity: 0; transform: translateX(46px); }
+        100% { opacity: 1; transform: translateX(0px); }
+    }
+    @keyframes slideFromLeft {
+        0% { opacity: 0; transform: translateX(-46px); }
+        100% { opacity: 1; transform: translateX(0px); }
+    }
+
+    /* Animasi Kursor Penunjuk Interaktif */
+    @keyframes demoPointer1 {
+        0%, 100% { top: 24px; left: 18%; transform: scale(1); }
+        25% { top: 24px; left: 18%; transform: scale(0.82); }
+        55% { top: 24px; left: 56%; transform: scale(1); }
+        75% { top: 24px; left: 56%; transform: scale(0.82); }
+    }
+    @keyframes demoPointer3 {
+        0%, 100% { top: 18px; left: 22%; transform: scale(1); }
+        22% { top: 18px; left: 22%; transform: scale(0.8); }
+        55% { top: 72px; left: 44%; transform: scale(1); }
+        80% { top: 72px; left: 68%; transform: scale(0.95); }
+    }
+
+    /* Animasi Reaksi Layar Simulasi */
+    @keyframes btnPressFlash {
+        0%, 18%, 100% { background: #E7DAC6; color: #2B2118; transform: scale(1); }
+        24%, 65% { background: #7C2D12; color: #F9F2E7; transform: scale(0.96); box-shadow: 0 0 12px rgba(212,175,55,0.65); }
+    }
+    @keyframes typingWidth {
+        0%, 12% { width: 0ch; }
+        45%, 88% { width: 11ch; }
+        100% { width: 0ch; }
+    }
+    @keyframes sliderSyncA {
+        0%, 22%, 100% { width: 22%; }
+        45%, 85% { width: 84%; }
+    }
+    @keyframes sliderSyncB {
+        0%, 22%, 100% { width: 35%; }
+        45%, 85% { width: 72%; }
+    }
+    @keyframes resultReveal {
+        0%, 38%, 100% { opacity: 0.45; transform: scale(0.98); border-color: #8C6D46; }
+        48%, 88% { opacity: 1; transform: scale(1); border-color: #D4AF37; }
+    }
+    @keyframes scanLaser {
+        0%, 100% { top: 8%; }
+        50% { top: 86%; }
+    }
+    @keyframes barGrow1 {
+        0%, 20%, 100% { height: 22%; }
+        50%, 88% { height: 86%; }
+    }
+    @keyframes barGrow2 {
+        0%, 20%, 100% { height: 30%; }
+        50%, 88% { height: 64%; }
+    }
+    @keyframes floatBlock {
+        0%, 15%, 100% { top: 56%; }
+        52%, 88% { top: 24%; }
+    }
+    @keyframes rotateAtom {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+
+    html, body, [class*="css"], .stApp, p, span, div, label, input, select, textarea, th, td, button {
+        font-family: 'Lora', Georgia, serif !important;
+        font-weight: 600 !important;
+        font-synthesis: none !important;
+    }
+
+    /* Latar Belakang Luar Gelap (Arsip Klasik) */
+    .stApp {
+        background-color: #1F1A17 !important;
+        background-image:
+            radial-gradient(circle at 20% 20%, rgba(120, 85, 58, 0.16) 0%, transparent 50%),
+            radial-gradient(circle at 80% 75%, rgba(92, 64, 43, 0.18) 0%, transparent 55%),
+            repeating-linear-gradient(45deg, rgba(255, 248, 231, 0.015) 0px, rgba(255, 248, 231, 0.015) 2px, transparent 2px, transparent 8px);
+    }
+
+    /* KOTAK KONTEN UTAMA PERKAMEN TERANG */
+    .block-container {
+        max-width: 1240px !important;
+        margin-top: 1.4rem !important;
+        margin-bottom: 2.5rem !important;
+        padding: 2rem 2.2rem 2.6rem 2.2rem !important;
+        background-color: #F4ECE1 !important;
+        background-image: linear-gradient(180deg, #F8F2E9 0%, #EFE4D4 100%) !important;
+        border: 2.5px solid #8C6D46 !important;
+        border-radius: 8px !important;
+        box-shadow: 0 18px 45px rgba(0, 0, 0, 0.65) !important;
+    }
+
+    /* Teks Gelap di Dalam Kertas Perkamen */
+    .block-container p:not(.hero-wrapper *):not(.demo-window *),
+    .block-container span:not(.hero-wrapper *):not(.demo-window *):not([data-baseweb="tag"] *):not(button[kind="primary"] *),
+    .block-container li:not(.hero-wrapper *):not(.demo-window *),
+    .block-container label,
+    .block-container div:not(.hero-wrapper):not(.hero-wrapper *):not(.demo-window):not(.demo-window *),
+    .block-container h1:not(.hero-wrapper *),
+    .block-container h2:not(.hero-wrapper *),
+    .block-container h3:not(.hero-wrapper *) {
+        color: #2B2118 !important;
+    }
+
+    /* Kotak Sub-Container di Dalam Halaman */
+    div[data-testid="stVerticalBlockBorderWrapper"],
+    div[data-testid="stForm"] {
+        background-color: #FAF5EC !important;
+        border: 1.5px solid #B68F54 !important;
+        border-radius: 6px !important;
+        padding: 1.25rem 1.35rem !important;
+        box-shadow: 0 4px 14px rgba(43, 33, 24, 0.08) !important;
+    }
+
+    /* Tab Navigasi Sub-Menu */
+    button[data-baseweb="tab"] {
+        font-family: 'Cinzel', serif !important;
+        font-weight: 700 !important;
+        color: #5C4632 !important;
+        background-color: #EAE0D0 !important;
+        border: 1px solid #B68F54 !important;
+        border-bottom: none !important;
+        border-radius: 5px 5px 0 0 !important;
+        padding: 0.55rem 1.05rem !important;
+        margin-right: 0.35rem !important;
+    }
+    button[data-baseweb="tab"] p,
+    button[data-baseweb="tab"] span {
+        color: inherit !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        background-color: #7C2D12 !important;
+        color: #F9F2E7 !important;
+        border-color: #7C2D12 !important;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] p,
+    button[data-baseweb="tab"][aria-selected="true"] span {
+        color: #F9F2E7 !important;
+    }
+    div[data-baseweb="tab-highlight"] {
+        background-color: #7C2D12 !important;
+    }
+    div[data-baseweb="tab-panel"] {
+        background-color: #FAF5EC !important;
+        border: 1.5px solid #8C6D46 !important;
+        border-radius: 0 6px 6px 6px !important;
+        padding: 1.35rem !important;
+    }
+
+    /* Kotak Input & Dropdown */
+    div[data-baseweb="input"] > div,
+    div[data-baseweb="select"] > div {
+        border: 1.5px solid #8C6D46 !important;
+        border-radius: 4px !important;
+        background-color: #FFFFFF !important;
+        color: #2B2118 !important;
+    }
+    div[data-baseweb="input"] input,
+    div[data-baseweb="select"] div,
+    div[data-baseweb="select"] span {
+        color: #2B2118 !important;
+    }
+    span[data-baseweb="tag"] {
+        background-color: #7C2D12 !important;
+        color: #F9F2E7 !important;
+        border: 1px solid #D4AF37 !important;
+        border-radius: 3px !important;
+    }
+    span[data-baseweb="tag"] span,
+    span[data-baseweb="tag"] svg {
+        color: #F9F2E7 !important;
+        fill: #F9F2E7 !important;
+    }
+
+    /* Alert, Link, & Slider */
+    a, a:visited, a:hover {
+        color: #7C2D12 !important;
+    }
+    div[data-testid="stAlert"] {
+        background-color: #EFE2CE !important;
+        border: 1.5px solid #8C6D46 !important;
+        border-left: 5px solid #7C2D12 !important;
+    }
+    div[data-testid="stAlert"] p,
+    div[data-testid="stAlert"] span,
+    div[data-testid="stAlert"] svg {
+        color: #2B2118 !important;
+        fill: #7C2D12 !important;
+    }
+    div[data-baseweb="slider"] div[role="slider"] {
+        background-color: #7C2D12 !important;
+        border-color: #D4AF37 !important;
+    }
+
+    /* =========================================================================
+       POP-UP TUTORIAL WALKTHROUGH INTERAKTIF
+       ========================================================================= */
+    div[data-testid="stDialog"] div[role="dialog"] {
+        background-color: #F3E9DA !important;
+        background-image: linear-gradient(180deg, #F6EEE0 0%, #EADBC7 100%) !important;
+        border: 2.5px solid #7C5C38 !important;
+        outline: 1px solid rgba(124, 92, 56, 0.5);
+        outline-offset: -7px;
+        border-radius: 6px !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82) !important;
+    }
+    div[data-testid="stDialog"] p:not(.demo-window *),
+    div[data-testid="stDialog"] li:not(.demo-window *),
+    div[data-testid="stDialog"] h1,
+    div[data-testid="stDialog"] h2,
+    div[data-testid="stDialog"] h3,
+    div[data-testid="stDialog"] span:not(.demo-window *):not(button[kind="primary"] *) {
+        color: #2B2118 !important;
+    }
+
+    .slide-anim-next {
+        animation: slideFromRight 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .slide-anim-prev {
+        animation: slideFromLeft 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .demo-window {
+        background: #231A13 !important;
+        border: 2px solid #B68F54 !important;
+        border-radius: 6px;
+        margin: 0.45rem 0 0.85rem 0;
+        overflow: hidden;
+        box-shadow: 0 10px 26px rgba(24, 18, 13, 0.45);
+    }
+    .demo-topbar {
+        background: #18110C !important;
+        border-bottom: 1px solid #8C6D46 !important;
+        padding: 0.42rem 0.85rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .demo-dots {
+        display: flex;
+        gap: 5px;
+    }
+    .demo-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #8C6D46 !important;
+    }
+    .demo-url {
+        font-family: 'Cinzel', serif !important;
+        font-size: 0.72rem;
+        color: #F3E5AB !important;
+        letter-spacing: 0.05em;
+    }
+    .demo-canvas {
+        padding: 0.95rem 1.1rem;
+        position: relative;
+        min-height: 158px;
+        background: radial-gradient(circle at 80% 20%, rgba(124, 45, 18, 0.25) 0%, transparent 60%), #261C15 !important;
+    }
+
+    .sim-cursor {
+        position: absolute;
+        width: 18px;
+        height: 18px;
+        z-index: 20;
+        pointer-events: none;
+    }
+    .sim-cursor-arrow {
+        width: 0;
+        height: 0;
+        border-left: 8px solid transparent;
+        border-right: 8px solid transparent;
+        border-bottom: 16px solid #F3E5AB !important;
+        transform: rotate(-28deg);
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.85));
+    }
+    .sim-cursor-ring {
+        position: absolute;
+        top: -5px;
+        left: -4px;
+        width: 22px;
+        height: 22px;
+        border: 2px solid #D4AF37 !important;
+        border-radius: 50%;
+        opacity: 0.75;
+    }
+
+    .sim-row {
+        display: flex;
+        gap: 0.65rem;
+        align-items: center;
+        margin-bottom: 0.6rem;
+    }
+    .sim-pill-btn {
+        background: #E7DAC6 !important;
+        color: #2B2118 !important;
+        border: 1.5px solid #B68F54 !important;
+        border-radius: 4px;
+        padding: 0.32rem 0.7rem;
+        font-family: 'Cinzel', serif !important;
+        font-size: 0.74rem;
+    }
+    .sim-pill-flash {
+        border: 1.5px solid #D4AF37 !important;
+        border-radius: 4px;
+        padding: 0.32rem 0.7rem;
+        font-family: 'Cinzel', serif !important;
+        font-size: 0.74rem;
+        animation: btnPressFlash 3.2s infinite ease-in-out;
+    }
+    .sim-input-box {
+        background: #FAF5EC !important;
+        color: #2B2118 !important;
+        border: 1.5px solid #B68F54 !important;
+        border-radius: 4px;
+        padding: 0.32rem 0.65rem;
+        font-size: 0.78rem;
+        min-width: 195px;
+        display: flex;
+        align-items: center;
+    }
+    .sim-typing-text {
+        display: inline-block;
+        overflow: hidden;
+        white-space: nowrap;
+        border-right: 2px solid #7C2D12 !important;
+        color: #2B2118 !important;
+        font-family: 'Lora', serif !important;
+        animation: typingWidth 3.6s steps(11, end) infinite;
+    }
+    .sim-card-panel {
+        background: rgba(250, 245, 236, 0.09) !important;
+        border: 1px solid #B68F54 !important;
+        border-radius: 4px;
+        padding: 0.55rem 0.75rem;
+        color: #F3E5AB !important;
+        font-size: 0.78rem;
+        flex: 1;
+    }
+    .sim-slider-bg {
+        background: rgba(243, 229, 171, 0.2) !important;
+        height: 7px;
+        border-radius: 4px;
+        margin: 0.35rem 0;
+        overflow: hidden;
+    }
+    .sim-slider-fill-1 {
+        background: #D4AF37 !important;
+        height: 100%;
+        animation: sliderSyncA 3.2s infinite ease-in-out;
+    }
+    .sim-slider-fill-2 {
+        background: #B68F54 !important;
+        height: 100%;
+        animation: sliderSyncB 3.2s infinite ease-in-out;
+    }
+    .sim-result-box {
+        background: #7C2D12 !important;
+        border: 2px solid #D4AF37 !important;
+        border-radius: 5px;
+        padding: 0.55rem 0.8rem;
+        text-align: center;
+        color: #F3E5AB !important;
+        animation: resultReveal 3.2s infinite ease-in-out;
+    }
+
+    .dossier-note-card {
+        background: #FAF4EA !important;
+        border: 1.5px solid #8C6D46 !important;
+        border-left: 5px solid #7C2D12 !important;
+        border-radius: 4px;
+        padding: 0.85rem 1.05rem;
+        margin-bottom: 0.75rem;
+        box-shadow: 0 3px 10px rgba(43, 33, 24, 0.08);
+    }
+    .clue-strip {
+        background: #EAE0D0 !important;
+        border: 1px dashed #8C6D46 !important;
+        padding: 0.45rem 0.75rem;
+        border-radius: 3px;
+        margin: 0.45rem 0 0.65rem 0;
+        font-size: 0.86rem;
+    }
+
+    .dossier-index-bar {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0.15rem 0 0.55rem 0;
+    }
+    .idx-pill {
+        font-family: 'Cinzel', serif !important;
+        font-size: 0.75rem;
+        padding: 0.2rem 0.6rem;
+        border-radius: 3px;
+        background: #E5D7C3 !important;
+        border: 1px solid #8C6D46 !important;
+        color: #5C4632 !important;
+    }
+    .idx-pill-active {
+        font-family: 'Cinzel', serif !important;
+        font-size: 0.77rem;
+        padding: 0.24rem 0.78rem;
+        border-radius: 3px;
+        background: #7C2D12 !important;
+        border: 1.5px solid #D4AF37 !important;
+        color: #F9F2E7 !important;
+    }
+
+    .coach-banner {
+        background: linear-gradient(90deg, #EFE2CE 0%, #FAF5EC 100%) !important;
+        border: 1.5px solid #7C2D12 !important;
+        border-left: 6px solid #7C2D12 !important;
+        border-radius: 4px;
+        padding: 0.82rem 1.1rem;
+        margin-bottom: 1rem;
+        animation: slideFromRight 0.45s ease-out both;
+    }
+
+    /* HERO BANNER GELAP DENGAN TEKS EMAS TERANG */
+    .hero-wrapper {
+        background: linear-gradient(135deg, #2A2018 0%, #3B2C20 55%, #231A13 100%) !important;
+        border: 2px solid #B68F54 !important;
+        outline: 1px solid rgba(182, 143, 84, 0.45);
+        outline-offset: -7px;
+        border-radius: 6px;
+        padding: 2.3rem 2rem;
+        text-align: center;
+        margin-bottom: 1.1rem;
+        box-shadow: 0 10px 26px rgba(43, 33, 24, 0.25);
+        animation: fadeSlideUp 0.55s ease-out both;
+    }
+    .hero-pill {
+        display: inline-block;
+        background: #7C2D12 !important;
+        border: 1px solid #D4AF37 !important;
+        color: #F9F2E7 !important;
+        font-family: 'Cinzel', serif !important;
+        font-size: 0.82rem;
+        padding: 0.38rem 1.15rem;
+        border-radius: 3px;
+        margin-bottom: 0.9rem;
+    }
+    .hero-title {
+        font-family: 'Cinzel', Georgia, serif !important;
+        font-size: clamp(1.95rem, 3.8vw, 2.9rem);
+        font-weight: 800 !important;
+        color: #F3E5AB !important;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+        line-height: 1.2;
+        margin-bottom: 0.75rem;
+    }
+    .hero-desc {
+        font-size: 1rem;
+        color: #E6D7C3 !important;
+        max-width: 780px;
+        margin: 0 auto 1.2rem auto;
+        line-height: 1.6;
+    }
+    .hero-tags {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+    }
+    .hero-tag-item {
+        background: rgba(244, 236, 225, 0.12) !important;
+        border: 1px dashed #B68F54 !important;
+        color: #F3E5AB !important;
+        font-size: 0.83rem;
+        padding: 0.34rem 0.9rem;
+        border-radius: 3px;
+    }
+    .hero-sub-label {
+        font-size: 0.93rem;
+        color: #E6D7C3 !important;
+    }
+    .hero-result-title {
+        font-family: 'Cinzel', serif !important;
+        font-size: 2rem;
+        font-weight: 800 !important;
+        color: #F3E5AB !important;
+        margin: 0.15rem 0;
+    }
+    .hero-result-sub {
+        font-size: 0.9rem;
+        color: #F9F2E7 !important;
+    }
+    .hero-result-sub b {
+        color: #F3E5AB !important;
+    }
+
+    /* Semua Tombol */
+    .stButton > button, .stDownloadButton > button, .stFormSubmitButton > button {
+        border-radius: 4px !important;
+        padding: 0.6rem 0.75rem !important;
+        font-family: 'Cinzel', serif !important;
+        font-size: 0.84rem !important;
+        border: 1.5px solid #8C6D46 !important;
+        background-color: #EAE0D0 !important;
+        color: #2B2118 !important;
+        transition: transform 0.18s ease, background-color 0.18s ease !important;
+    }
+    .stButton > button p, .stButton > button span,
+    .stDownloadButton > button p, .stDownloadButton > button span,
+    .stFormSubmitButton > button p, .stFormSubmitButton > button span {
+        color: #2B2118 !important;
+    }
+    .stButton > button:hover, .stDownloadButton > button:hover, .stFormSubmitButton > button:hover {
+        background-color: #DFD1BC !important;
+        border-color: #7C2D12 !important;
+        transform: translateY(-2px);
+    }
+    .stButton > button[kind="primary"], .stFormSubmitButton > button[kind="primary"] {
+        background: linear-gradient(135deg, #6E2310 0%, #8F3219 100%) !important;
+        color: #F9F2E7 !important;
+        border: 1.5px solid #D4AF37 !important;
+    }
+    .stButton > button[kind="primary"] p,
+    .stButton > button[kind="primary"] span,
+    .stFormSubmitButton > button[kind="primary"] p,
+    .stFormSubmitButton > button[kind="primary"] span {
+        color: #F9F2E7 !important;
+    }
+
+    /* Kartu & Header Bagian */
+    .section-box {
+        background: #EAE0D0 !important;
+        border: 1.5px solid #8C6D46 !important;
+        border-left: 6px solid #7C2D12 !important;
+        border-radius: 4px;
+        padding: 0.95rem 1.3rem;
+        margin: 1.1rem 0 0.9rem 0;
+        animation: fadeSlideUp 0.6s ease-out both;
+    }
+    .section-box-title {
+        font-family: 'Cinzel', serif !important;
+        font-size: 1.2rem;
+        font-weight: 800 !important;
+        color: #2B2118 !important;
+    }
+    .section-box-sub {
+        font-size: 0.92rem;
+        color: #5C4632 !important;
+        margin-top: 0.2rem;
+    }
+    .blue-card, .cat-card {
+        background: #FAF5EC !important;
+        border: 1.5px solid #8C6D46 !important;
+        border-radius: 5px;
+        padding: 1.25rem 1.4rem;
+        margin-bottom: 0.95rem;
+        box-shadow: 0 3px 10px rgba(43, 33, 24, 0.06);
+        animation: fadeSlideUp 0.7s ease-out both;
+    }
+    .compare-card {
+        background: linear-gradient(180deg, #EFE2CE 0%, #FAF5EC 100%) !important;
+        border: 1.5px solid #8C6D46 !important;
+        border-top: 4px solid #7C2D12 !important;
+        border-radius: 4px;
+        padding: 1.2rem 1.35rem;
+        margin-bottom: 0.8rem;
+    }
+    .kpi-label {
+        font-family: 'Cinzel', serif !important;
+        font-size: 0.78rem;
+        color: #5C4632 !important;
+        text-transform: uppercase;
+    }
+    .kpi-num {
+        font-family: 'Cinzel', serif !important;
+        font-size: 1.85rem;
+        font-weight: 800 !important;
+        color: #7C2D12 !important;
+        margin: 0.2rem 0;
+    }
+    .kpi-sub { font-size: 0.87rem; color: #5C4632 !important; }
+    .cat-title {
+        font-family: 'Cinzel', serif !important;
+        font-size: 1.08rem;
+        font-weight: 800 !important;
+        color: #3E2723 !important;
+        margin-bottom: 0.4rem;
+    }
+    .cat-body { font-size: 0.92rem; color: #2B2118 !important; line-height: 1.6; }
+    .info-banner {
+        background: #EFE2CE !important;
+        border: 1px solid #8C6D46 !important;
+        border-left: 5px solid #7C2D12 !important;
+        padding: 0.95rem 1.2rem;
+        border-radius: 4px;
+        color: #2B2118 !important;
+        margin-bottom: 1.1rem;
+    }
+    div[data-testid="stMetricValue"] { font-family: 'Cinzel', serif !important; color: #7C2D12 !important; }
+    div[data-testid="stMetricLabel"] { color: #5C4632 !important; }
+</style>
+""", unsafe_allow_html=True)
+
+# ==============================================================================
+# 2. BERKAS PANDUAN DETEKTIF DENGAN SIMULASI GERAKAN LAYAR (6 TAHAP)
+# ==============================================================================
+ROMAN_NUMERALS = ["I", "II", "III", "IV", "V", "VI"]
+
+TUTORIAL_STEPS = [
+    {
+        "step_num": 1,
+        "roman": "I",
+        "target_menu": "Beranda",
+        "judul": "Berkas I — Perbandingan Spesimen & Pemutaran Kisi 3D",
+        "aksi_tombol": "Klik Tab [Beranda] ❯ Pilih Material (A) & Material (B) ❯ Geser Model Kisi 3D",
+        "instruksi": [
+            "1. Di bilah menu utama, klik tombol <b>Beranda</b>.",
+            "2. Buka kotak <b>Perbandingan Cepat Antar Material</b>, lalu klik dropdown <i>Material Pertama (A)</i> dan <i>Material Kedua (B)</i> untuk melihat selisih sifat fisisnya.",
+            "3. Arahkan kursor ke kotak <b>Visualisasi Struktur 3D</b> lalu seret ke kiri/kanan untuk memutar kisi atom."
+        ],
+        "panggung_html": """
+        <div class="demo-window">
+            <div class="demo-topbar">
+                <div class="demo-dots"><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span></div>
+                <div class="demo-url">PERAGA LAYAR I • MENU BERANDA</div>
+            </div>
+            <div class="demo-canvas">
+                <div class="sim-cursor" style="animation: demoPointer1 3.4s infinite ease-in-out;">
+                    <div class="sim-cursor-ring"></div><div class="sim-cursor-arrow"></div>
+                </div>
+                <div class="sim-row">
+                    <span class="sim-pill-flash">Spesimen A: Baja Karbon</span>
+                    <span class="sim-pill-flash" style="animation-delay:1.2s;">Spesimen B: Polietilena</span>
+                </div>
+                <div class="sim-row">
+                    <div class="sim-card-panel">
+                        <b>Hasil Komparasi:</b><br>
+                        Lebih ringan: Polietilena (0.95 g/cm³)<br>
+                        Lebih tahan panas: Baja Karbon (1450 °C)
+                    </div>
+                    <div class="sim-card-panel" style="text-align:center; max-width:145px;">
+                        <div style="width:36px; height:36px; margin:2px auto; border:2px dashed #D4AF37; border-radius:50%; animation: rotateAtom 5s linear infinite;"></div>
+                        <span style="font-size:0.72rem; color:#F3E5AB;">Kisi Atom 3D</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        """
+    },
+    {
+        "step_num": 2,
+        "roman": "II",
+        "target_menu": "Data Material",
+        "judul": "Berkas II — Pencarian 200 Spesimen, Simpan Riwayat & Unduh Excel",
+        "aksi_tombol": "Klik Tab [Data Material] ❯ Cari Material ❯ Klik [Simpan Hasil Pencarian] / [Unduh Excel]",
+        "instruksi": [
+            "1. Klik tombol <b>Data Material</b> di bilah navigasi atas.",
+            "2. Ketik nama bahan di kotak <b>Cari nama material</b> lalu tekan <b>Simpan Hasil Pencarian</b> untuk menyimpan temuan ke tab <i>Data Tersimpan</i>.",
+            "3. Anda juga dapat mengunduh langsung berkas <b>CSV</b> / <b>Excel (.xlsx)</b> atau mengunggah data praktikum Anda sendiri."
+        ],
+        "panggung_html": """
+        <div class="demo-window">
+            <div class="demo-topbar">
+                <div class="demo-dots"><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span></div>
+                <div class="demo-url">PERAGA LAYAR II • DATABASE & SIMPAN RIWAYAT</div>
+            </div>
+            <div class="demo-canvas">
+                <div class="sim-row">
+                    <div class="sim-input-box">Cari: <span class="sim-typing-text">Aluminium</span></div>
+                    <span class="sim-pill-flash" style="animation-delay:1.4s;">Simpan Hasil</span>
+                </div>
+                <div class="sim-card-panel" style="font-size:0.75rem;">
+                    MAT-002 | <b>Aluminium 6061</b> | Logam | 2.70 g/cm³ | 650 °C<br>
+                    MAT-022 | <b>Aluminium 6061 #022</b> | Logam | 2.68 g/cm³ | 648 °C
+                </div>
+            </div>
+        </div>
+        """
+    },
+    {
+        "step_num": 3,
+        "roman": "III",
+        "target_menu": "Klasifikasi",
+        "judul": "Berkas III — Klik Preset Laboratorium, Geser Tuas & Simpan Prediksi",
+        "aksi_tombol": "Klik [Klasifikasi] ❯ Tekan Preset / Geser Tuas ❯ Klik [Simpan Hasil Klasifikasi]",
+        "instruksi": [
+            "1. Klik tombol <b>Klasifikasi</b> pada bilah navigasi utama.",
+            "2. Tekan salah satu tombol <b>Preset Laboratorium</b> (misal: <i>Tembaga Murni</i>) atau geser ke-6 slider parameter fisis secara manual.",
+            "3. Tekan <b>Simpan Hasil Klasifikasi</b> untuk merekam nilai parameter dan hasil deteksi AI ke dalam laporan Excel/CSV Anda."
+        ],
+        "panggung_html": """
+        <div class="demo-window">
+            <div class="demo-topbar">
+                <div class="demo-dots"><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span></div>
+                <div class="demo-url">PERAGA LAYAR III • KLASIFIKASI OTOMATIS AI</div>
+            </div>
+            <div class="demo-canvas">
+                <div class="sim-cursor" style="animation: demoPointer3 3.2s infinite ease-in-out;">
+                    <div class="sim-cursor-ring"></div><div class="sim-cursor-arrow"></div>
+                </div>
+                <div class="sim-row">
+                    <span class="sim-pill-flash">Preset: Tembaga Murni</span>
+                    <span class="sim-pill-btn">Serat Karbon</span>
+                    <span class="sim-pill-btn">Tungsten</span>
+                </div>
+                <div class="sim-row">
+                    <div class="sim-card-panel">
+                        Densitas: 8.95 g/cm³<div class="sim-slider-bg"><div class="sim-slider-fill-1"></div></div>
+                        Konduktivitas Termal: 398 W/m·K<div class="sim-slider-bg"><div class="sim-slider-fill-2"></div></div>
+                    </div>
+                    <div class="sim-result-box" style="min-width:155px;">
+                        <div style="font-size:0.68rem;">HASIL DETEKSI</div>
+                        <div style="font-family:'Cinzel',serif; font-size:1.1rem; font-weight:800;">LOGAM</div>
+                        <div style="font-size:0.7rem;">Keyakinan: 99.4%</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        """
+    },
+    {
+        "step_num": 4,
+        "roman": "IV",
+        "target_menu": "Visual & Kamera",
+        "judul": "Berkas IV — Pemindaian Permukaan Sampel Lewat Kamera / Foto",
+        "aksi_tombol": "Klik [Visual & Kamera] ❯ Pilih [Kamera Webcam] atau [Unggah Foto] ❯ Simpan Analisis",
+        "instruksi": [
+            "1. Klik tombol <b>Visual & Kamera</b> pada bilah navigasi.",
+            "2. Pilih <b>Kamera Webcam Langsung</b> lalu tekan <i>Take Photo</i>, atau pilih <b>Unggah Foto Sampel</b> untuk memilih gambar permukaan material.",
+            "3. Perhatikan pembacaan <b>Kecerahan Permukaan</b>, <b>Indeks Kilap Pantulan</b>, komposisi RGB, lalu klik <b>Simpan Analisis Visual</b>."
+        ],
+        "panggung_html": """
+        <div class="demo-window">
+            <div class="demo-topbar">
+                <div class="demo-dots"><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span></div>
+                <div class="demo-url">PERAGA LAYAR IV • PEMINDAIAN OPTIK SAMPEL</div>
+            </div>
+            <div class="demo-canvas">
+                <div class="sim-row">
+                    <div class="sim-card-panel" style="position:relative; height:96px; max-width:165px; text-align:center; overflow:hidden;">
+                        <div style="position:absolute; left:6%; right:6%; height:2px; background:#D4AF37; box-shadow:0 0 8px #D4AF37; animation: scanLaser 2.6s infinite ease-in-out;"></div>
+                        <div style="margin-top:26px; font-size:0.74rem;">Jendela Sampel<br><b>Kilap: 0.78</b></div>
+                    </div>
+                    <div class="sim-card-panel" style="height:96px; display:flex; align-items:flex-end; gap:10px; padding-bottom:10px;">
+                        <div style="flex:1; background:#7C2D12; border:1px solid #D4AF37; animation: barGrow1 3s infinite;"></div>
+                        <div style="flex:1; background:#8C6D46; border:1px solid #D4AF37; animation: barGrow2 3s infinite;"></div>
+                        <div style="flex:1; background:#D4AF37; border:1px solid #F3E5AB; animation: barGrow1 3s infinite 0.4s;"></div>
+                        <div style="font-size:0.74rem; align-self:center;">Estimasi:<br><b>Logam / Magnetik</b></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        """
+    },
+    {
+        "step_num": 5,
+        "roman": "V",
+        "target_menu": "Simulasi & Grafik",
+        "judul": "Berkas V — Eksperimen Fisika Interaktif (Archimedes, Listrik, Hooke)",
+        "aksi_tombol": "Klik [Simulasi & Grafik] ❯ Pilih Tab Eksperimen ❯ Geser Tuas & Simpan Hasil",
+        "instruksi": [
+            "1. Klik tombol <b>Simulasi & Grafik</b> pada bilah navigasi utama.",
+            "2. Pilih salah satu tab eksperimen: <b>Uji Daya Apung (Archimedes)</b>, <b>Uji Rangkaian Listrik</b>, <b>Uji Tarik (Hukum Hooke)</b>, <b>Perbandingan & Radar</b>, atau <b>Konduksi Panas</b>.",
+            "3. Geser tuas variabel uji untuk mengamati posisi benda di dalam bejana cairan, nyala lampu rangkaian DC, atau regangan batang, lalu simpan hasilnya."
+        ],
+        "panggung_html": """
+        <div class="demo-window">
+            <div class="demo-topbar">
+                <div class="demo-dots"><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span></div>
+                <div class="demo-url">PERAGA LAYAR V • SIMULASI BEJANA ARCHIMEDES</div>
+            </div>
+            <div class="demo-canvas">
+                <div class="sim-row">
+                    <div class="sim-card-panel">
+                        Material: <b>HDPE (0.95 g/cm³)</b><br>
+                        Cairan: <b>Air Murni (1.00 g/cm³)</b>
+                        <div class="sim-slider-bg"><div class="sim-slider-fill-1"></div></div>
+                        Status: <b>TERAPUNG (Fa = W)</b>
+                    </div>
+                    <div class="sim-card-panel" style="position:relative; height:98px; max-width:155px; overflow:hidden;">
+                        <div style="position:absolute; bottom:0; left:0; right:0; height:58%; background:rgba(182,143,84,0.35); border-top:1.5px solid #D4AF37;"></div>
+                        <div style="position:absolute; left:32%; width:36%; height:26px; background:#7C2D12; border:1.5px solid #F3E5AB; animation: floatBlock 3.2s infinite ease-in-out;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        """
+    },
+    {
+        "step_num": 6,
+        "roman": "VI",
+        "target_menu": "Panduan & About Us",
+        "judul": "Berkas VI — Metodologi Ilmiah, Flowchart, Evaluasi Model & Galeri Foto",
+        "aksi_tombol": "Klik [Panduan & About Us] ❯ Buka Tab Flowchart & Teori, Evaluasi Model, Foto & Kuis",
+        "instruksi": [
+            "1. Klik tombol paling kanan <b>Panduan & About Us</b> pada bilah navigasi.",
+            "2. Buka tab <b>1. Gambaran Proyek, Flowchart & Teori</b> untuk melihat diagram alir lengkap sistem, serta <b>2. Konfigurasi, Pelatihan & Evaluasi Model</b> untuk meninjau akurasi dan Confusion Matrix.",
+            "3. Buka tab <b>3. Dokumentasi Foto & Screenshot</b> untuk melihat bukti tangkapan layar aplikasi, atau uji wawasan pada tab <b>Kuis</b> & <b>Tanya ATH-Bot</b>."
+        ],
+        "panggung_html": """
+        <div class="demo-window">
+            <div class="demo-topbar">
+                <div class="demo-dots"><span class="demo-dot"></span><span class="demo-dot"></span><span class="demo-dot"></span></div>
+                <div class="demo-url">PERAGA LAYAR VI • FLOWCHART, EVALUASI & GALERI FOTO</div>
+            </div>
+            <div class="demo-canvas">
+                <div class="sim-row">
+                    <span class="sim-pill-btn">1. Flowchart & Teori</span>
+                    <span class="sim-pill-flash">2. Evaluasi Model</span>
+                    <span class="sim-pill-btn">3. Galeri Foto</span>
+                </div>
+                <div class="sim-row">
+                    <div class="sim-card-panel">
+                        Akurasi Random Forest:<div class="sim-slider-bg"><div class="sim-slider-fill-1"></div></div>
+                        Akurasi KNN (k=5):<div class="sim-slider-bg"><div class="sim-slider-fill-2"></div></div>
+                    </div>
+                    <div class="sim-result-box" style="min-width:155px;">
+                        <div style="font-size:0.68rem;">SPLIT UJI 80:20</div>
+                        <div style="font-family:'Cinzel',serif; font-size:1.05rem; font-weight:800;">160 / 40</div>
+                        <div style="font-size:0.7rem;">Confusion Matrix Siap</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        """
+    }
+]
+
+if "tut_step_idx" not in st.session_state:
+    st.session_state.tut_step_idx = 0
+if "tut_dir" not in st.session_state:
+    st.session_state.tut_dir = "next"
+if "coach_tip_text" not in st.session_state:
+    st.session_state.coach_tip_text = ""
+
+@st.dialog("Panduan Interaktif Penggunaan Laboratorium (Tahap I – VI)", width="large")
+def tampilkan_popup_tutorial():
+    idx = st.session_state.tut_step_idx
+    total = len(TUTORIAL_STEPS)
+    step = TUTORIAL_STEPS[idx]
+    anim_cls = "slide-anim-next" if st.session_state.tut_dir == "next" else "slide-anim-prev"
+
+    idx_html = '<div class="dossier-index-bar">'
+    for i_d in range(total):
+        cls_d = "idx-pill-active" if i_d == idx else "idx-pill"
+        label_d = f"Tahap {ROMAN_NUMERALS[i_d]}" if i_d == idx else ROMAN_NUMERALS[i_d]
+        idx_html += f'<span class="{cls_d}">{label_d}</span>'
+    idx_html += "</div>"
+    st.markdown(idx_html, unsafe_allow_html=True)
+
+    instruksi_li = "".join([f"<li style='margin-bottom:0.38rem;'>{item}</li>" for item in step["instruksi"]])
+    step["panggung_html"] = "".join(line.strip() for line in step["panggung_html"].strip().splitlines())
+    st.markdown(f"""
+<div class="{anim_cls}">
+{step['panggung_html']}
+<div class="dossier-note-card">
+<div class="cat-title" style="font-size:1.12rem;">{step['judul']}</div>
+<div class="clue-strip">
+<b>Urutan Klik Tombol:</b> {step['aksi_tombol']}
+            </div>
+<ul style="margin:0; padding-left:1.25rem; font-size:0.92rem; line-height:1.58;">
+{instruksi_li}
+</ul>
+</div>
+</div>
+    """, unsafe_allow_html=True)
+
+    c_prev, c_try, c_next = st.columns([1, 1.45, 1])
+    with c_prev:
+        if idx > 0:
+            if st.button("❮ Sebelumnya", key="tut_prev_btn", width="stretch"):
+                st.session_state.tut_step_idx -= 1
+                st.session_state.tut_dir = "prev"
+                st.rerun(scope="fragment")
+        else:
+            st.button("❮ Tahap Awal", key="tut_start_disabled", disabled=True, width="stretch")
+
+    with c_try:
+        if st.button(f"Buka [{step['target_menu']}] & Uji ❯", key="tut_try_now", type="primary", width="stretch"):
+            st.session_state.active_menu = step["target_menu"]
+            st.session_state.coach_tip_text = f"{step['judul']} — {step['aksi_tombol']}"
+            st.session_state.popup_tutorial_tampil = True
+            st.rerun()
+
+    with c_next:
+        if idx < total - 1:
+            if st.button("Berikutnya ❯", key="tut_next_btn", width="stretch"):
+                st.session_state.tut_step_idx += 1
+                st.session_state.tut_dir = "next"
+                st.rerun(scope="fragment")
+        else:
+            if st.button("Selesai ✓", key="tut_finish_btn", width="stretch"):
+                st.session_state.tut_step_idx = 0
+                st.session_state.tut_dir = "next"
+                st.session_state.popup_tutorial_tampil = True
+                st.rerun()
+
+if "popup_tutorial_tampil" not in st.session_state:
+    st.session_state.popup_tutorial_tampil = False
+
+if not st.session_state.popup_tutorial_tampil:
+    st.session_state.popup_tutorial_tampil = True
+    tampilkan_popup_tutorial()
+
+# ==============================================================================
+# 3. DATA IDENTITAS KELOMPOK & KATALOG 10 GOLONGAN MATERIAL
+# ==============================================================================
+TEAM_MEMBERS = [
+    {
+        "nama": "Azkia Alika Reisyam",
+        "kelas": "Fisika B",
+        "peran": "Arsitektur Algoritma Klasifikasi, Konfigurasi Model & Evaluasi Performa",
+        "kontribusi": "Merancang arsitektur klasifikasi Random Forest & K-Nearest Neighbors, penyetelan hiperparameter, serta evaluasi metrik akurasi dan matriks konfusi."
+    },
+    {
+        "nama": "Thalita Diana Male",
+        "kelas": "Fisika B",
+        "peran": "Pengolahan Dataset 200 Spesimen, Eksplorasi Data & Simulasi Fisika",
+        "kontribusi": "Menyusun kurasi 200 spesimen material dari literatur fisika, modul impor/ekspor data CSV/Excel, serta pemodelan 4 simulasi eksperimen fisika."
+    },
+    {
+        "nama": "Hytalita Dwi Aprilia Efendi",
+        "kelas": "Fisika B",
+        "peran": "Klasifikasi Visual Kamera, Antarmuka Laboratorium & Dokumentasi Sistem",
+        "kontribusi": "Mengembangkan modul ekstraksi fitur pantulan permukaan kamera/foto, desain visualisasi interaktif 3D/2D, serta dokumentasi metodologi sistem."
+    },
+]
+
+CATEGORY_INFO = {
+    "Logam": {
+        "ciri": "Berat, mengilap, ulet (bisa ditempa), penghantar listrik & panas yang sangat baik.",
+        "contoh": "Baja Karbon, Aluminium, Tembaga, Titanium",
+        "densitas": "2.7 – 8.9 g/cm³",
+        "leleh": "650 – 1660 °C"
+    },
+    "Polimer": {
+        "ciri": "Ringan, mudah dibentuk, isolator listrik, dan titik leleh relatif rendah.",
+        "contoh": "HDPE, Polikarbonat, Nilon, Akrilik (PMMA)",
+        "densitas": "0.9 – 1.4 g/cm³",
+        "leleh": "130 – 270 °C"
+    },
+    "Keramik": {
+        "ciri": "Sangat keras, tahan suhu tinggi, tahan korosi, namun bersifat getas.",
+        "contoh": "Alumina, Silikon Karbida, Zirkonia, Porselen",
+        "densitas": "2.4 – 5.7 g/cm³",
+        "leleh": "1400 – 2730 °C"
+    },
+    "Komposit": {
+        "ciri": "Gabungan dua atau lebih bahan untuk menghasilkan rasio kuat-terhadap-berat tinggi.",
+        "contoh": "Serat Karbon (CFRP), Fiberglass (GFRP), Beton",
+        "densitas": "1.5 – 2.5 g/cm³",
+        "leleh": "300 – 1200 °C"
+    },
+    "Semikonduktor": {
+        "ciri": "Daya hantar listrik berada di antara konduktor dan isolator, sensitif terhadap suhu.",
+        "contoh": "Silikon Kristal (Si), Germanium, Galium Arsenida",
+        "densitas": "2.3 – 5.3 g/cm³",
+        "leleh": "938 – 1414 °C"
+    },
+    "Elastomer": {
+        "ciri": "Sangat elastis, mampu meregang berulang kali dan kembali ke bentuk semula.",
+        "contoh": "Karet Alam, Silikon Karet, Neoprena, Poliuretan",
+        "densitas": "0.9 – 1.3 g/cm³",
+        "leleh": "120 – 220 °C"
+    },
+    "Kaca & Amorf": {
+        "ciri": "Struktur atom tidak beraturan (amorf), transparan, keras, dan isolator termal.",
+        "contoh": "Kaca Borosilikat, Kaca Soda-Kapur, Kuarsa Lebur",
+        "densitas": "2.2 – 2.6 g/cm³",
+        "leleh": "700 – 1600 °C"
+    },
+    "Biomaterial": {
+        "ciri": "Kompatibel dengan jaringan tubuh makhluk hidup, tidak beracun, dan stabil.",
+        "contoh": "Hidroksiapatit, PLA Medis, Kolagen Sintetis",
+        "densitas": "1.1 – 3.1 g/cm³",
+        "leleh": "160 – 1100 °C"
+    },
+    "Material Magnetik": {
+        "ciri": "Merespons kuat medan magnet luar dan mampu mempertahankan kemagnetan.",
+        "contoh": "Neodimium (NdFeB), Ferit Keras, Baja Silikon",
+        "densitas": "4.8 – 7.7 g/cm³",
+        "leleh": "1100 – 1500 °C"
+    },
+    "Refraktori": {
+        "ciri": "Tahan panas ekstrem di atas 2000 °C tanpa mengalami deformasi struktur.",
+        "contoh": "Tungsten (Wolfram), Molibdenum, Grafit Teknis",
+        "densitas": "2.2 – 19.3 g/cm³",
+        "leleh": "2620 – 3650 °C"
+    }
+}
+
+@st.cache_data
+def generate_200_materials() -> pd.DataFrame:
+    np.random.seed(42)
+    seeds = [
+        ("Baja Karbon AISI 1045", "Logam", 7.85, 6.2, 50.0, 205.0, 1450, 180, 0.92, 0.00, 1.2, 2.1),
+        ("Aluminium 6061", "Logam", 2.70, 25.0, 167.0, 69.0, 650, 95, 0.90, 0.00, 2.8, 8.2),
+        ("Tembaga Elektrolitik", "Logam", 8.96, 58.0, 398.0, 117.0, 1085, 50, 0.95, 0.00, 9.5, 3.8),
+        ("Polietilena (HDPE)", "Polimer", 0.95, 1e-15, 0.48, 1.1, 130, 5, 0.12, 0.25, 1.6, 1.9),
+        ("Polikarbonat (PC)", "Polimer", 1.20, 1e-16, 0.20, 2.4, 265, 18, 0.20, 0.88, 4.2, 5.5),
+        ("Alumina (Al2O3)", "Keramik", 3.95, 1e-14, 30.0, 370.0, 2072, 1600, 0.15, 0.05, 18.0, 7.5),
+        ("Silikon Karbida (SiC)", "Keramik", 3.21, 1e-4, 120.0, 410.0, 2730, 2400, 0.30, 0.00, 25.0, 9.2),
+        ("Serat Karbon (CFRP)", "Komposit", 1.55, 0.05, 7.0, 135.0, 350, 85, 0.28, 0.00, 48.0, 24.0),
+        ("Fiberglass (GFRP)", "Komposit", 1.85, 1e-13, 0.35, 26.0, 300, 45, 0.18, 0.20, 8.5, 4.6),
+        ("Silikon Kristal (Si)", "Semikonduktor", 2.33, 4.3e-4, 149.0, 130.0, 1414, 950, 0.68, 0.00, 55.0, 32.0),
+        ("Galium Arsenida (GaAs)", "Semikonduktor", 5.32, 1e-6, 55.0, 85.0, 1238, 720, 0.65, 0.00, 120.0, 45.0),
+        ("Karet Silikon Medis", "Elastomer", 1.15, 1e-15, 0.22, 0.05, 200, 3, 0.10, 0.35, 12.0, 4.1),
+        ("Karet Alam Vulkanisat", "Elastomer", 0.93, 1e-14, 0.15, 0.02, 140, 2, 0.08, 0.00, 2.4, 1.5),
+        ("Kaca Borosilikat", "Kaca & Amorf", 2.23, 1e-15, 1.14, 64.0, 820, 550, 0.22, 0.94, 3.2, 1.4),
+        ("Kuarsa Lebur (Fused Silica)", "Kaca & Amorf", 2.20, 1e-16, 1.38, 72.0, 1600, 620, 0.25, 0.96, 19.0, 5.2),
+        ("Hidroksiapatit (HA)", "Biomaterial", 3.16, 1e-12, 1.25, 110.0, 1100, 480, 0.14, 0.05, 65.0, 8.9),
+        ("Asam Polilaktat (PLA)", "Biomaterial", 1.24, 1e-15, 0.13, 3.5, 175, 16, 0.18, 0.60, 4.5, 2.2),
+        ("Magnet Neodimium (NdFeB)", "Material Magnetik", 7.50, 0.67, 9.0, 160.0, 1180, 580, 0.82, 0.00, 75.0, 29.0),
+        ("Barium Ferit (BaFe12O19)", "Material Magnetik", 4.90, 1e-6, 4.2, 150.0, 1350, 700, 0.25, 0.00, 6.8, 4.4),
+        ("Tungsten Murni (W)", "Refraktori", 19.25, 18.2, 173.0, 411.0, 3422, 350, 0.89, 0.00, 42.0, 18.5),
+    ]
+
+    rows = []
+    for i in range(200):
+        s = seeds[i % len(seeds)]
+        batch = (i // len(seeds)) + 1
+        noise = lambda sc: np.random.normal(1.0, sc)
+
+        nama = f"{s[0]} #{i+1:03d}" if batch > 1 else s[0]
+        dens = round(max(0.2, s[2] * noise(0.035)), 3)
+        k_lis = max(1e-18, s[3] * noise(0.07))
+        k_ter = round(max(0.05, s[4] * noise(0.05)), 2)
+        mod_e = round(max(0.01, s[5] * noise(0.045)), 2)
+        leleh = int(max(90, s[6] * noise(0.025)))
+        keras = int(max(2, s[7] * noise(0.05)))
+        kilap = round(float(np.clip(s[8] + np.random.normal(0, 0.025), 0.0, 1.0)), 2)
+        transp = round(float(np.clip(s[9] + np.random.normal(0, 0.025), 0.0, 1.0)), 2)
+        harga = round(max(0.2, s[10] * noise(0.06)), 2)
+        co2 = round(max(0.1, s[11] * noise(0.06)), 2)
+
+        sifat_listrik = (
+            "Konduktor Baik" if k_lis > 1.0
+            else "Semikonduktor" if k_lis > 1e-7
+            else "Isolator"
+        )
+        tampilan = (
+            "Transparan" if transp > 0.7
+            else "Kilap Logam" if kilap > 0.6
+            else "Buram / Doff"
+        )
+
+        rows.append({
+            "Kode Sampel": f"MAT-{i+1:03d}",
+            "Nama Material": nama,
+            "Golongan": s[1],
+            "Densitas (g/cm³)": dens,
+            "Konduktivitas Listrik (MS/m)": k_lis,
+            "Konduktivitas Termal (W/m·K)": k_ter,
+            "Modulus Young (GPa)": mod_e,
+            "Titik Leleh (°C)": leleh,
+            "Kekerasan (HV)": keras,
+            "Indeks Kilap": kilap,
+            "Transparansi": transp,
+            "Sifat Listrik": sifat_listrik,
+            "Tampilan Visual": tampilan,
+            "Estimasi Harga (USD/kg)": harga,
+            "Jejak Karbon (kg CO2/kg)": co2,
+        })
+
+    return pd.DataFrame(rows)
+
+
+def tampilkan_gambar_aman(path_img: str, caption_text: str) -> bool:
+    """Membaca dan menampilkan gambar secara aman tanpa menghentikan aplikasi jika file korup."""
+    try:
+        if not os.path.exists(path_img) or os.path.getsize(path_img) == 0:
+            return False
+        with Image.open(path_img) as img_obj:
+            img_copy = img_obj.convert("RGB")
+        st.image(img_copy, caption=caption_text, width="stretch")
+        return True
+    except Exception:
+        return False
+
+
+def cari_semua_gambar_flowchart() -> list[str]:
+    """Mencari seluruh file gambar flowchart (jpg, jpeg, png, webp) di root maupun folder dokumentasi."""
+    hasil = []
+    for folder_fc in [".", "dokumentasi"]:
+        if os.path.exists(folder_fc):
+            for fn in sorted(os.listdir(folder_fc)):
+                if "flowchart" in fn.lower() and fn.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                    cand = fn if folder_fc == "." else os.path.join(folder_fc, fn)
+                    if os.path.getsize(cand) > 0 and os.path.basename(cand) not in [os.path.basename(x) for x in hasil]:
+                        hasil.append(cand)
+    return hasil
+
+
+def simpan_riwayat_aktivitas(jenis_modul: str, nama_item: str, hasil_utama: str, rincian_parameter: str) -> None:
+    """Menyimpan hasil pencarian, klasifikasi, pemindaian visual, atau simulasi ke riwayat sesi."""
+    waktu_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    st.session_state.saved_records.insert(0, {
+        "Waktu Simpan": waktu_str,
+        "Modul": jenis_modul,
+        "Nama Spesimen / Kueri": nama_item,
+        "Hasil / Golongan": hasil_utama,
+        "Rincian Parameter Fisis": rincian_parameter
+    })
+
+
+if "df_mat" not in st.session_state:
+    st.session_state.df_mat = generate_200_materials()
+if "saved_records" not in st.session_state:
+    st.session_state.saved_records = []
+if "active_menu" not in st.session_state:
+    st.session_state.active_menu = "Beranda"
+if "mode_impor" not in st.session_state:
+    st.session_state.mode_impor = "Gabungkan dengan dataset aktif"
+if "sumber_kamera" not in st.session_state:
+    st.session_state.sumber_kamera = "Kamera Webcam Langsung"
+
+default_sliders = {
+    "sl_dens": 2.70,
+    "sl_term": 165.0,
+    "sl_mod": 70.0,
+    "sl_leleh": 650,
+    "sl_keras": 95,
+    "sl_kilap": 0.88,
+}
+for k_s, v_s in default_sliders.items():
+    if k_s not in st.session_state:
+        st.session_state[k_s] = v_s
+
+df = st.session_state.df_mat
+
+# ==============================================================================
+# 4. HERO BANNER ARSIP, TOMBOL PANDUAN & NAVIGASI TERPUSAT
+# ==============================================================================
+st.markdown("""
+<div class="hero-wrapper">
+    <div class="hero-pill">LABORATORIUM INTERAKTIF FISIKA MATERIAL • AZKIA, THALITA, HYTALITA FISIKA B</div>
+    <div class="hero-title">Klasifikasi Material Berdasarkan Sifat Fisis</div>
+    <div class="hero-desc">
+        Platform laboratorium virtual untuk mengeksplorasi, mengklasifikasikan, dan mensimulasikan 10 golongan material
+        berdasarkan parameter fisis terukur, analisis AI, penglihatan kamera, serta hukum-hukum fisika dasar.
+    </div>
+    <div class="hero-tags">
+        <span class="hero-tag-item">200 Spesimen Arsip</span>
+        <span class="hero-tag-item">Klasifikasi AI & Preset Lab</span>
+        <span class="hero-tag-item">Simpan & Ekspor Riwayat Uji</span>
+        <span class="hero-tag-item">Simulasi Archimedes & Kamera</span>
+    </div>
+</div>
+""", unsafe_allow_html=True)
+
+menu_items = ["Beranda", "Data Material", "Klasifikasi", "Visual & Kamera", "Simulasi & Grafik", "Panduan & About Us"]
+nav_cols = st.columns(len(menu_items) + 1)
+for idx, item_name in enumerate(menu_items):
+    with nav_cols[idx]:
+        btn_type = "primary" if st.session_state.active_menu == item_name else "secondary"
+        label_nav = f"{item_name} ({len(st.session_state.saved_records)})" if (item_name == "Data Material" and len(st.session_state.saved_records) > 0) else item_name
+        if st.button(label_nav, key=f"nav_{item_name}", type=btn_type, width="stretch"):
+            st.session_state.active_menu = item_name
+            st.rerun()
+
+with nav_cols[-1]:
+    if st.button("Tutorial Interaktif", key="btn_open_tutorial", width="stretch"):
+        st.session_state.tut_step_idx = 0
+        st.session_state.tut_dir = "next"
+        tampilkan_popup_tutorial()
+
+if st.session_state.coach_tip_text:
+    cb_col1, cb_col2, cb_col3 = st.columns([3.4, 1.05, 0.75])
+    with cb_col1:
+        st.markdown(f"""
+        <div class="coach-banner">
+            <b>Panduan Praktik Aktif:</b> {st.session_state.coach_tip_text}
+        </div>
+        """, unsafe_allow_html=True)
+    with cb_col2:
+        if st.button("Tahap Berikutnya ❯", key="coach_next", type="primary", width="stretch"):
+            st.session_state.tut_step_idx = (st.session_state.tut_step_idx + 1) % len(TUTORIAL_STEPS)
+            st.session_state.tut_dir = "next"
+            tampilkan_popup_tutorial()
+    with cb_col3:
+        if st.button("Tutup Panduan", key="coach_close", width="stretch"):
+            st.session_state.coach_tip_text = ""
+            st.rerun()
+
+menu = st.session_state.active_menu
+st.markdown("<hr style='border: 1px solid #C5A880; margin: 0.9rem 0 1.2rem 0;'>", unsafe_allow_html=True)
+
+# ==============================================================================
+# HALAMAN 1: BERANDA
+# ==============================================================================
+if menu == "Beranda":
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        st.markdown(f'<div class="blue-card"><div class="kpi-label">Total Spesimen</div><div class="kpi-num">{len(df)} Data</div><div class="kpi-sub">Arsip aktif siap uji</div></div>', unsafe_allow_html=True)
+    with k2:
+        st.markdown('<div class="blue-card"><div class="kpi-label">Golongan Material</div><div class="kpi-num">10 Kelas</div><div class="kpi-sub">Klasifikasi fisika lengkap</div></div>', unsafe_allow_html=True)
+    with k3:
+        st.markdown(f'<div class="blue-card"><div class="kpi-label">Data Tersimpan</div><div class="kpi-num">{len(st.session_state.saved_records)} Catatan</div><div class="kpi-sub">Riwayat pencarian & uji</div></div>', unsafe_allow_html=True)
+    with k4:
+        st.markdown('<div class="blue-card"><div class="kpi-label">Modul Simulasi Lab</div><div class="kpi-num">4 Eksperimen</div><div class="kpi-sub">Archimedes, Listrik, Hooke, Panas</div></div>', unsafe_allow_html=True)
+
+    st.markdown("""
+    <div class="section-box">
+        <div class="section-box-title">Identitas Kelompok Pengembang — Kelas Fisika B</div>
+        <div class="section-box-sub">Tim penyusun proyek sistem klasifikasi material berbasis sifat fisis.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    cols_team_home = st.columns(3)
+    for idx_m, member in enumerate(TEAM_MEMBERS):
+        with cols_team_home[idx_m]:
+            st.markdown(f"""
+            <div class="compare-card" style="min-height: 170px;">
+                <div class="kpi-label">Anggota {idx_m + 1} • {member['kelas']}</div>
+                <div class="cat-title" style="font-size:1.15rem; margin-top:0.2rem;">{member['nama']}</div>
+                <div class="cat-body" style="font-size:0.88rem;">{member['peran']}</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+    st.markdown("""
+    <div class="section-box">
+        <div class="section-box-title">Perbandingan Cepat Antar Material (Head-to-Head)</div>
+        <div class="section-box-sub">Pilih dua spesimen berbeda untuk membandingkan densitas, titik leleh, kekakuan, dan daya hantar panasnya secara berdampingan.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    with st.container(border=True):
+        pilih_a, pilih_b = st.columns(2)
+        daftar_mat = df["Nama Material"].tolist()
+        with pilih_a:
+            mat_a_nama = st.selectbox("Material Pertama (A):", daftar_mat, index=0, key="home_cmp_a")
+        with pilih_b:
+            mat_b_nama = st.selectbox("Material Kedua (B):", daftar_mat, index=3, key="home_cmp_b")
+
+        row_a = df[df["Nama Material"] == mat_a_nama].iloc[0]
+        row_b = df[df["Nama Material"] == mat_b_nama].iloc[0]
+
+        ca, cb = st.columns(2)
+        with ca:
+            st.markdown(f"""
+            <div class="compare-card">
+                <div class="kpi-label">Spesimen A • {row_a['Golongan']}</div>
+                <div class="cat-title" style="font-size:1.22rem;margin-top:0.2rem;">{row_a['Nama Material']}</div>
+                <div class="cat-body">
+                    Densitas: <b>{row_a['Densitas (g/cm³)']} g/cm³</b><br>
+                    Konduktivitas Termal: <b>{row_a['Konduktivitas Termal (W/m·K)']} W/m·K</b><br>
+                    Modulus Young: <b>{row_a['Modulus Young (GPa)']} GPa</b><br>
+                    Titik Leleh: <b>{row_a['Titik Leleh (°C)']} °C</b> • Sifat: <b>{row_a['Sifat Listrik']}</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+        with cb:
+            st.markdown(f"""
+            <div class="compare-card">
+                <div class="kpi-label">Spesimen B • {row_b['Golongan']}</div>
+                <div class="cat-title" style="font-size:1.22rem;margin-top:0.2rem;">{row_b['Nama Material']}</div>
+                <div class="cat-body">
+                    Densitas: <b>{row_b['Densitas (g/cm³)']} g/cm³</b><br>
+                    Konduktivitas Termal: <b>{row_b['Konduktivitas Termal (W/m·K)']} W/m·K</b><br>
+                    Modulus Young: <b>{row_b['Modulus Young (GPa)']} GPa</b><br>
+                    Titik Leleh: <b>{row_b['Titik Leleh (°C)']} °C</b> • Sifat: <b>{row_b['Sifat Listrik']}</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
+        ringan_winner = mat_a_nama if row_a["Densitas (g/cm³)"] < row_b["Densitas (g/cm³)"] else mat_b_nama
+        kaku_winner = mat_a_nama if row_a["Modulus Young (GPa)"] > row_b["Modulus Young (GPa)"] else mat_b_nama
+        panas_winner = mat_a_nama if row_a["Titik Leleh (°C)"] > row_b["Titik Leleh (°C)"] else mat_b_nama
+        st.info(f"**Catatan Perbandingan:** Lebih ringan: **{ringan_winner}** | Lebih kaku: **{kaku_winner}** | Lebih tahan panas: **{panas_winner}**")
+
+        if st.button("Simpan Hasil Perbandingan Ini ke Riwayat", key="save_home_cmp"):
+            simpan_riwayat_aktivitas(
+                "Perbandingan Beranda",
+                f"{mat_a_nama} vs {mat_b_nama}",
+                f"Lebih ringan: {ringan_winner} | Lebih kaku: {kaku_winner}",
+                f"A: {row_a['Densitas (g/cm³)']} g/cm³, {row_a['Titik Leleh (°C)']} °C | B: {row_b['Densitas (g/cm³)']} g/cm³, {row_b['Titik Leleh (°C)']} °C"
+            )
+            st.success("Hasil perbandingan berhasil disimpan ke tab Data Tersimpan!")
+
+    st.markdown("""
+    <div class="section-box">
+        <div class="section-box-title">Visualisasi Struktur 3D & Kurva Sebaran 10 Golongan</div>
+        <div class="section-box-sub">Putar model kisi kristal 3D dengan mouse dan amati sebaran jumlah spesimen pada kurva di sampingnya.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    col_3d, col_curve = st.columns([1, 1.35])
+    with col_3d:
+        with st.container(border=True):
+            struktur = st.selectbox("Pilih Model Kisi 3D Interaktif:", [
+                "Kubus Berpusat Badan (BCC — Logam)",
+                "Rantai Polimer Fleksibel",
+                "Kisi Kristal Ionik (Keramik)"
+            ])
+            if "BCC" in struktur:
+                pts = np.array([
+                    [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+                    [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1],
+                    [0.5, 0.5, 0.5]
+                ])
+                warna_titik = ["#8C6D46"] * 8 + ["#7C2D12"]
+            elif "Polimer" in struktur:
+                t = np.linspace(0, 4 * np.pi, 18)
+                pts = np.column_stack([np.cos(t) * 0.4 + 0.5, np.sin(t) * 0.4 + 0.5, np.linspace(0, 1.5, 18)])
+                warna_titik = ["#7C2D12"] * 18
+            else:
+                grid = [(x, y, z) for x in [0, 0.5, 1] for y in [0, 0.5, 1] for z in [0, 0.5, 1]]
+                pts = np.array(grid)
+                warna_titik = ["#7C2D12" if (i % 2 == 0) else "#B68F54" for i in range(len(pts))]
+
+            fig_3d = go.Figure(data=[go.Scatter3d(
+                x=pts[:, 0], y=pts[:, 1], z=pts[:, 2],
+                mode="markers",
+                marker=dict(size=10, color=warna_titik, opacity=0.95, line=dict(width=1.5, color="#F7F0E6"))
+            )])
+            fig_3d.update_layout(
+                height=320, margin=dict(l=0, r=0, t=10, b=0),
+                paper_bgcolor="#FAF5EC",
+                font=dict(family="Lora", size=12, color="#2B2118"),
+                scene=dict(xaxis_title="X", yaxis_title="Y", zaxis_title="Z")
+            )
+            st.plotly_chart(fig_3d, width="stretch")
+
+    with col_curve:
+        with st.container(border=True):
+            dist_df = df["Golongan"].value_counts().reset_index()
+            dist_df.columns = ["Golongan", "Jumlah Sampel"]
+            fig_area = px.area(
+                dist_df, x="Golongan", y="Jumlah Sampel", markers=True,
+                title="Kurva Distribusi Spesimen per Golongan Material"
+            )
+            fig_area.update_traces(line_color="#7C2D12", line_width=3, fillcolor="rgba(124, 45, 18, 0.18)", line_shape="spline")
+            fig_area.update_layout(
+                height=395, plot_bgcolor="#FFFFFF", paper_bgcolor="#FAF5EC",
+                font=dict(family="Lora", size=12, color="#2B2118"),
+                xaxis_title="", yaxis_title="Jumlah Sampel"
+            )
+            st.plotly_chart(fig_area, width="stretch")
+
+    st.markdown("""
+    <div class="section-box">
+        <div class="section-box-title">Mengenal 10 Golongan Material Berdasarkan Sifat Fisis</div>
+        <div class="section-box-sub">Katalog ciri utama, contoh benda sehari-hari, rentang densitas, dan titik leleh setiap golongan.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    cat_items = list(CATEGORY_INFO.items())
+    for row_start in range(0, len(cat_items), 2):
+        c_left, c_right = st.columns(2)
+        for idx_col, col_box in enumerate([c_left, c_right]):
+            if row_start + idx_col < len(cat_items):
+                nama_gol, detail = cat_items[row_start + idx_col]
+                with col_box:
+                    st.markdown(f"""
+                    <div class="cat-card">
+                        <div class="cat-title">{nama_gol}</div>
+                        <div class="cat-body">
+                            {detail['ciri']}<br>
+                            <b>Contoh:</b> {detail['contoh']} •
+                            <b>Densitas:</b> {detail['densitas']} •
+                            <b>Titik Leleh:</b> {detail['leleh']}
+                        </div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+    st.markdown("""
+    <div class="section-box">
+        <div class="section-box-title">Panduan Singkat & Lisensi Dataset</div>
+        <div class="section-box-sub">Langkah penggunaan aplikasi serta atribusi sumber data fisika material.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    p_col, l_col = st.columns(2)
+    with p_col:
+        st.markdown("""
+        <div class="blue-card">
+            <div class="cat-title">Panduan Cepat Penggunaan</div>
+            <div class="cat-body">
+                1. Klik tombol <b>Tutorial Interaktif</b> di bilah atas kapan saja untuk meninjau peragaan layar tahap I – VI.<br>
+                2. Buka menu <b>Data Material</b> untuk mencari 200 sampel bawaan, menyimpan hasil pencarian ke tab <b>Data Tersimpan</b>, atau mengunggah file CSV/Excel Anda.<br>
+                3. Gunakan menu <b>Klasifikasi</b> untuk menguji preset laboratorium, slider sifat fisis, dan menyimpan hasil prediksi AI.<br>
+                4. Buka menu <b>Panduan & About Us</b> untuk melihat dokumentasi flowchart sistem, metodologi, evaluasi model, dan galeri foto screenshot.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+    with l_col:
+        st.markdown("""
+        <div class="blue-card">
+            <div class="cat-title">Lisensi & Sumber Rujukan Data</div>
+            <div class="cat-body">
+                Dataset disusun untuk tujuan edukasi di bawah lisensi terbuka <b>Creative Commons Attribution 4.0 (CC BY 4.0)</b>.
+                Rentang nilai fisis mengacu pada standar publikasi ilmiah dari <b>Materials Project</b> (CC BY 4.0),
+                <b>NIST Materials Data Repository</b> (Public Domain), <b>MatWeb</b>, dan <b>ASM Handbook</b>.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+# ==============================================================================
+# HALAMAN 2: DATA MATERIAL (+ FITUR SIMPAN DATA YANG DICARI)
+# ==============================================================================
+elif menu == "Data Material":
+    st.markdown("""
+    <div class="section-box">
+        <div class="section-box-title">Database 200+ Material, Riwayat Data Tersimpan & Impor Data Mandiri</div>
+        <div class="section-box-sub">Cari spesimen, simpan hasil pencarian/pengujian ke riwayat sesi, atau unduh laporan Excel/CSV.</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    jumlah_simpan = len(st.session_state.saved_records)
+    t_lihat, t_tersimpan, t_unggah, t_tambah = st.tabs([
+        "Jelajahi Data",
+        f"Data Tersimpan ({jumlah_simpan})",
+        "Unggah Excel / CSV Sendiri",
+        "Tambah Sampel Manual"
+    ])
+
+    with t_lihat:
+        f1, f2, f3 = st.columns([1.4, 1, 1])
+        with f1:
+            q_nama = st.text_input("Cari nama material:", placeholder="Misal: Baja, Kaca, Silikon, Karet...")
+        with f2:
+            f_gol = st.multiselect("Filter Golongan:", list(CATEGORY_INFO.keys()), default=list(CATEGORY_INFO.keys()))
+        with f3:
+            f_lis = st.selectbox("Sifat Kelistrikan:", ["Semua", "Konduktor Baik", "Semikonduktor", "Isolator"])
+
+        df_sub = df[df["Golongan"].isin(f_gol)]
+        if q_nama:
+            df_sub = df_sub[df_sub["Nama Material"].str.contains(q_nama, case=False, na=False)]
+        if f_lis != "Semua":
+            df_sub = df_sub[df_sub["Sifat Listrik"] == f_lis]
+
+        st.dataframe(df_sub, width="stretch", height=390, hide_index=True)
+
+        d1, d2, d3, d4 = st.columns(4)
+        with d1:
+            if st.button("Simpan Hasil Pencarian", type="primary", width="stretch"):
+                kueri_label = q_nama.strip() if q_nama.strip() else f"Filter {len(f_gol)} Golongan ({f_lis})"
+                contoh_temuan = ", ".join(df_sub["Nama Material"].head(5).tolist()) if len(df_sub) > 0 else "Tidak ada"
+                simpan_riwayat_aktivitas(
+                    "Pencarian Data Material",
+                    kueri_label,
+                    f"{len(df_sub)} Spesimen Ditemukan",
+                    f"Sifat Listrik: {f_lis} | Contoh: {contoh_temuan}"
+                )
+                st.success(f"Hasil pencarian ({len(df_sub)} data) disimpan ke tab Data Tersimpan!")
+                st.rerun()
+        with d2:
+            st.download_button("Unduh CSV Hasil Cari", df_sub.to_csv(index=False).encode("utf-8"), "hasil-pencarian-material.csv", "text/csv", width="stretch")
+        with d3:
+            buf = io.BytesIO()
+            with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+                df_sub.to_excel(writer, index=False, sheet_name="Hasil_Pencarian")
+            st.download_button("Unduh Excel (.xlsx)", buf.getvalue(), "hasil-pencarian-material.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", width="stretch")
+        with d4:
+            if st.button("Reset 200 Data Bawaan", width="stretch"):
+                st.session_state.df_mat = generate_200_materials()
+                st.rerun()
+
+    with t_tersimpan:
+        st.markdown('<div class="info-banner">Seluruh hasil pencarian material, prediksi AI, analisis visual kamera, dan eksperimen simulasi yang Anda simpan akan terkumpul di tabel ini dan siap diunduh menjadi laporan Excel atau CSV.</div>', unsafe_allow_html=True)
+
+        if len(st.session_state.saved_records) > 0:
+            df_saved = pd.DataFrame(st.session_state.saved_records)
+            st.dataframe(df_saved, width="stretch", height=360, hide_index=True)
+
+            s_col1, s_col2, s_col3 = st.columns(3)
+            with s_col1:
+                buf_saved = io.BytesIO()
+                with pd.ExcelWriter(buf_saved, engine="openpyxl") as writer:
+                    df_saved.to_excel(writer, index=False, sheet_name="Riwayat_Tersimpan")
+                st.download_button(
+                    "Unduh Semua Data Tersimpan (.xlsx)",
+                    buf_saved.getvalue(),
+                    "laporan-data-tersimpan-laboratorium.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    type="primary",
+                    width="stretch"
+                )
+            with s_col2:
+                st.download_button(
+                    "Unduh Semua Data Tersimpan (.csv)",
+                    df_saved.to_csv(index=False).encode("utf-8"),
+                    "laporan-data-tersimpan-laboratorium.csv",
+                    "text/csv",
+                    width="stretch"
+                )
+            with s_col3:
+                if st.button("Hapus Semua Riwayat Tersimpan", width="stretch"):
+                    st.session_state.saved_records = []
+                    st.rerun()
+        else:
+            st.info("Belum ada data yang disimpan. Gunakan tombol **Simpan Hasil Pencarian**, **Simpan Hasil Klasifikasi**, **Simpan Analisis Visual**, atau **Simpan Hasil Simulasi** di halaman terkait.")
+
+    with t_unggah:
+        st.markdown('<div class="info-banner">Unggah file <b>.csv</b> atau <b>.xlsx</b> dengan kolom minimal: <b>Nama Material</b>, <b>Golongan</b>, <b>Densitas (g/cm³)</b>, <b>Konduktivitas Termal (W/m·K)</b>, <b>Modulus Young (GPa)</b>, dan <b>Titik
